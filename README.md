@@ -13,6 +13,17 @@ No account and no key.
 - Each game says on which channels it is in the US, the national one first (NBC, ABC, ESPN, NBA TV, Prime Video), then local
   ones and League Pass, as many as fit. A game far ahead may not have a channel yet.
 
+## Tap a game
+
+A tap opens the game's details; on a list, those of the game under your finger.
+
+- Both teams with their record, and the tip-off or the score.
+- Once it started: the points of each quarter. It follows the game about once a minute while it is open.
+- The best of each team in points, rebounds and assists: over the season before the game, in this game once it is on.
+- The arena, and the channels in the US.
+
+A small screen leaves out what it has no room for, the players first.
+
 ## Set up
 
 1. In Tessera, open **Plugins**, choose **Add with a link** and paste `https://github.com/sergeamenuvor/tessera-nba-games`.
@@ -30,5 +41,5 @@ No account and no key.
 
 ## Privacy
 
-The Tessera app in Home Assistant, not the screen, asks `site.api.espn.com` for the games of a date and
+The Tessera app in Home Assistant, not the screen, asks `site.api.espn.com` for the games of a date, or one game you tap, and
 `a.espncdn.com` for the logos shown. ESPN sees your home's internet address, that date and those logos. If you follow a few teams, the logos hint at which.

@@ -10,7 +10,19 @@
     "half": "Pause",
     "quarter": "Q{n}",
     "overtime": "OT",
-    "live": "Live"
+    "live": "Live",
+    "final": "Beendet",
+    "total": "T",
+    "split": "Auswärts / Heim",
+    "points": "Punkte",
+    "rebounds": "Rebounds",
+    "assists": "Assists",
+    "season": "Beste pro Spiel diese Saison",
+    "tonight": "Beste in diesem Spiel",
+    "arena": "Halle",
+    "tv": "US-TV",
+    "loading": "Details werden geladen",
+    "no_details": "Gerade keine Details"
   },
   "app": {
     "name": "NBA-Spiele",
@@ -48,6 +60,7 @@
     "team_sa": "San Antonio Spurs",
     "team_tor": "Toronto Raptors",
     "team_utah": "Utah Jazz",
-    "team_wsh": "Washington Wizards"
+    "team_wsh": "Washington Wizards",
+    "card_name": "Spiel"
   }
 }

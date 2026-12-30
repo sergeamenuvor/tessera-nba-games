@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-30
+- A tap on a game opens its details: the score by quarter, the best players of both teams, their records, the arena and
+  all its US channels.
+
 ## 0.3.0 - 2026-12-30
 - Every game says on which channels it is in the US.
 

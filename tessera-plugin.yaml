@@ -1,6 +1,6 @@
 # The plugin's manifest: what it may do and what the app shows. Names and labels are keys into translations/.
 id: nba_games
-version: 0.3.0
+version: 0.4.0
 api: "0.27"
 icon: run
 maintainer: sergeamenuvor
@@ -10,7 +10,7 @@ topics: [sports]
 requires:
   esphome: 2026.6.2
 boards: any
-flash_kb: 12
+flash_kb: 24
 
 permissions:
   network: [site.api.espn.com, a.espncdn.com]
@@ -63,6 +63,9 @@ tiles:
           - { value: UTAH, label: team_utah }
           - { value: WSH, label: team_wsh }
 
+cards:
+  - { id: game, name: card_name, pictures: 2 }
+
 fetch:
   # One night of games, by its date in the US. The screen asks, because only it knows how many days its tile has room
   # for. region=gb leaves out the betting odds and pbpOnly the player lists: without both, a busy night is far over the
@@ -75,7 +78,8 @@ fetch:
       items: "$.events[*]"
       fields:
         at: { path: date, as: epoch, tz: UTC }
-        side: "competitors[0].homeAway"
+        id: id
+        # The home team is the first of the two.
         a: "competitors[0].abbreviation"
         as: "competitors[0].score"
         b: "competitors[1].abbreviation"
@@ -90,3 +94,43 @@ fetch:
       skip: { state: [post] }
       sort: at
       limit: 16
+
+  # The game a finger tapped, for the card: the game itself, and its two teams. One address, two maps.
+  - id: game
+    asked: [game]
+    url: https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard/{game}?region=gb&lang=en
+    every: 60s
+    map:
+      fields:
+        state: "competitions[0].status.type.state"
+        q: { path: "competitions[0].status.period", as: number }
+        c: "competitions[0].status.displayClock"
+        arena: "competitions[0].venue.fullName"
+        city: "competitions[0].venue.address.city"
+        note: "competitions[0].notes[0].headline"
+        t: "competitions[0].broadcasts[0].names[0]"
+        u: "competitions[0].broadcasts[0].names[1]"
+        v: "competitions[0].broadcasts[1].names[0]"
+        w: "competitions[0].broadcasts[1].names[1]"
+        x: "competitions[0].broadcasts[2].names[0]"
+        y: "competitions[0].broadcasts[2].names[1]"
+  - id: teams
+    asked: [game]
+    url: https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard/{game}?region=gb&lang=en
+    every: 60s
+    map:
+      items: "$.competitions[0].competitors[*]"
+      fields:
+        side: homeAway
+        score: score
+        all: "records[0].summary"
+        home: "records[1].summary"
+        road: "records[2].summary"
+        lines: { path: "linescores[*].value", as: numbers }
+        pn: "leaders[0].leaders[0].athlete.shortName"
+        pv: "leaders[0].leaders[0].displayValue"
+        rn: "leaders[1].leaders[0].athlete.shortName"
+        rv: "leaders[1].leaders[0].displayValue"
+        an: "leaders[2].leaders[0].athlete.shortName"
+        av: "leaders[2].leaders[0].displayValue"
+      limit: 2

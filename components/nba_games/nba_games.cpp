@@ -37,6 +37,17 @@ static const char *team_name(const char *team) {
   return team;
 }
 
+// Adds a channel to a game's list, once, in the words people use.
+static void add_channel(Game &g, const char *channel) {
+  if (!*channel || !strcmp(channel, "ERADM") || strstr(channel, "Radio")) return;   // ESPN's radio
+  if (!strcmp(channel, "NBA League Pass")) channel += 4;
+  const std::string all = std::string(", ") + g.tv + ", ";
+  if (all.find(std::string(", ") + channel + ", ") != std::string::npos) return;
+  const size_t used = strlen(g.tv);
+  if (used + strlen(channel) + 3 > sizeof g.tv) return;
+  snprintf(g.tv + used, sizeof g.tv - used, "%s%s", used ? ", " : "", channel);
+}
+
 // ---- The schedule ----
 
 void NbaGames::want(int count, uint32_t now) {
@@ -80,7 +91,7 @@ void NbaGames::want(int count, uint32_t now) {
 
 void NbaGames::on_message(JsonObjectConst message) {
   const uint32_t re = message["re"] | 0u;
-  if (!re) return;
+  if (!re || hear_details(re, message)) return;
   for (auto &n : nights_) {
     if (n.asked != re) continue;
     n.asked = 0;
@@ -93,22 +104,15 @@ void NbaGames::on_message(JsonObjectConst message) {
         Game g;
         g.at = item["at"] | 0u;
         if (!g.at || us_day(g.at) != n.day) continue;
-        const bool a_home = !strcmp(item["side"] | "home", "home");
-        const char *h = a_home ? "a" : "b", *w = a_home ? "b" : "a";
-        const char *hs = a_home ? "as" : "bs", *ws = a_home ? "bs" : "as";
-        keep(g.home, item[h]), keep(g.away, item[w]);
-        keep(g.home_score, item[hs]), keep(g.away_score, item[ws]);
+        keep(g.id, item["id"]);
+        keep(g.home, item["a"]), keep(g.away, item["b"]);
+        keep(g.home_score, item["as"]), keep(g.away_score, item["bs"]);
         keep(g.clock, item["c"]);
         g.quarter = item["q"] | 0;
         g.live = !strcmp(item["state"] | "", "in");
         g.half = g.quarter == 2 && !strcmp(g.clock, "0.0");
         for (const char *key : {"t", "u", "v"}) {
-          const char *channel = item[key] | "";
-          if (!*channel || !strcmp(channel, "ERADM") || strstr(channel, "Radio")) continue;   // ESPN's radio
-          if (!strcmp(channel, "NBA League Pass")) channel += 4;
-          const size_t used = strlen(g.tv);
-          if (used + strlen(channel) + 3 > sizeof g.tv) break;
-          snprintf(g.tv + used, sizeof g.tv - used, "%s%s", used ? ", " : "", channel);
+          add_channel(g, item[key] | "");
         }
         n.games.push_back(g);
       }
@@ -135,6 +139,7 @@ class GamesTile : public tessera::Tile {
   explicit GamesTile(NbaGames *plugin) : plugin_(plugin) {}
 
   void create(const tessera::TileContext &c) override {
+    tile_ = c.tile;
     width_ = c.width;
     height_ = c.height;
     for (JsonVariantConst pick : c.options["teams"].as<JsonArrayConst>()) {
@@ -263,6 +268,16 @@ class GamesTile : public tessera::Tile {
     on_tick(tessera::epoch());
   }
 
+  // The game under the finger; anywhere else on the tile the first one.
+  void on_tap() override {
+    if (next_.empty()) return;
+    size_t which = 0;
+    const tessera::Point p = tessera::tap_point();
+    for (size_t i = 0; i < rows_.size() && i + 1 < next_.size(); ++i)
+      if (p.x >= rows_[i].x && p.y >= rows_[i].y && p.y < rows_[i].y + rows_[i].h) which = i + 1;
+    plugin_->open(next_[which], tile_);
+  }
+
   void on_picture(lv_obj_t *place, tessera::PictureState state) override {
     auto heard = [&](Mark &m) {
       if (m.place != place) return;
@@ -309,7 +324,10 @@ class GamesTile : public tessera::Tile {
     lv_obj_set_style_radius(m.place, 0, 0);
   }
 
-  static void see(Mark &m) { lv_obj_set_style_opa(m.badge, m.on && !m.shown ? LV_OPA_COVER : LV_OPA_TRANSP, 0); }
+  static void see(Mark &m) {
+    if (m.on && !m.shown) lv_obj_remove_flag(m.badge, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(m.badge, LV_OBJ_FLAG_HIDDEN);
+  }
 
   static void recolor(Mark &m) {
     lv_obj_set_style_bg_color(m.badge, ui::color(theme::TRACK), 0);
@@ -546,7 +564,7 @@ class GamesTile : public tessera::Tile {
   }
 
   NbaGames *plugin_;
-  int width_ = 0, height_ = 0, hero_w_ = 0, hero_h_ = 0, list_w_ = 0, title_h_ = 0, body_h_ = 0, gap_ = 0, teams_n_ = 0;
+  int tile_ = -1, width_ = 0, height_ = 0, hero_w_ = 0, hero_h_ = 0, list_w_ = 0, title_h_ = 0, body_h_ = 0, gap_ = 0, teams_n_ = 0;
   bool pictures_ = false, small_ = false;
   char teams_[8][6]{};
   Mark hero_[2];
@@ -555,8 +573,319 @@ class GamesTile : public tessera::Tile {
   tessera::List<Game> next_;
 };
 
+// ---- The card ----
+
+// One game: the scoreboard, the quarters once it started, the best players of both teams, the arena and the channels.
+class GameCard : public tessera::Card {
+ public:
+  explicit GameCard(NbaGames *plugin) : plugin_(plugin) {}
+  ~GameCard() override {
+    if (plugin_->card_ == this) plugin_->card_ = nullptr;
+  }
+
+  void open(const tessera::CardContext &c) override {
+    plugin_->card_ = this;
+    width_ = c.width;
+    height_ = c.height;
+    pictures_ = ui::pictures();
+    title_h_ = ui::line_height(Font::TITLE);
+    body_h_ = ui::line_height(Font::BODY);
+    gap_ = ui::px(ui::large() ? 8 : 4);
+    auto make = [&](Font f, lv_text_align_t align) {
+      lv_obj_t *l = ui::label(c.parent, f, theme::INK);
+      lv_obj_set_style_text_align(l, align, 0);
+      return l;
+    };
+    for (int i = 0; i < 2; ++i) {
+      badge_[i] = ui::block(c.parent, theme::TRACK);
+      letters_[i] = ui::label(badge_[i], Font::TITLE, theme::INK);
+      if (pictures_) {
+        logo_[i] = ui::picture(c.parent, tessera::Placeholder::NONE);
+        lv_obj_set_style_radius(logo_[i], 0, 0);
+      }
+      record_[i] = make(Font::BODY, LV_TEXT_ALIGN_CENTER);
+      line_[i] = ui::block(c.parent, theme::LINE);
+      lv_obj_set_style_radius(line_[i], 0, 0);
+    }
+    number_ = make(Font::DIGITS, LV_TEXT_ALIGN_CENTER);
+    top_ = make(Font::BODY, LV_TEXT_ALIGN_CENTER);
+    sub_ = make(Font::BODY, LV_TEXT_ALIGN_CENTER);
+    head_ = make(Font::BODY, LV_TEXT_ALIGN_CENTER);
+    for (auto &row : cells_)
+      for (int i = 0; i < COLUMNS; ++i) row[i] = make(Font::BODY, i ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT);
+    for (auto &r : versus_) {
+      r[0] = make(Font::BODY, LV_TEXT_ALIGN_LEFT);
+      r[1] = make(Font::TITLE, LV_TEXT_ALIGN_RIGHT);
+      r[2] = make(Font::BODY, LV_TEXT_ALIGN_CENTER);
+      r[3] = make(Font::TITLE, LV_TEXT_ALIGN_LEFT);
+      r[4] = make(Font::BODY, LV_TEXT_ALIGN_RIGHT);
+    }
+    for (auto &r : info_) {
+      r[0] = make(Font::BODY, LV_TEXT_ALIGN_LEFT);
+      r[1] = make(Font::BODY, LV_TEXT_ALIGN_RIGHT);
+    }
+    on_tick(tessera::epoch());
+  }
+
+  void on_tick(uint32_t now) override {
+    plugin_->want_details(now);
+    paint();
+  }
+  void on_theme() override { paint(); }
+
+  void on_picture(lv_obj_t *place, tessera::PictureState state) override {
+    for (int i = 0; i < 2; ++i)
+      if (logo_[i] == place) {
+        if (state == tessera::PictureState::SHOWN) lv_obj_add_flag(badge_[i], LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(badge_[i], LV_OBJ_FLAG_HIDDEN);
+      }
+  }
+
+  void paint() {
+    const Details &d = plugin_->details();
+    const Game &g = d.game;
+    const Side &away = d.side[0], &home = d.side[1];
+    const bool known = d.heard[1], started = g.live || d.over;
+    const int periods = std::min<int>(COLUMNS - 2, std::max(away.periods, home.periods));
+
+    // What there is to show, and what of it this glass has room for: the channels first, the players last.
+    const int row_h = body_h_ + gap_, versus_h = title_h_ + gap_ / 2;
+    const int hero_least = std::max(2 * body_h_ + ui::line_height(Font::HEADLINE), title_h_ + gap_ + body_h_);
+    int left = height_ - hero_least - 3 * gap_;
+    auto take = [&](bool wanted, int h) {
+      if (!wanted || left < h) return false;
+      left -= h;
+      return true;
+    };
+    const bool tv = take(*g.tv, row_h), arena = take(*d.arena, row_h);
+    const bool quarters = take(known && periods > 0, 3 * body_h_ + 2 * gap_);
+    int people = 0;
+    bool titled = false;
+    if (known && *away.value[0] && *home.value[0]) {
+      titled = take(true, body_h_ + gap_ + versus_h);
+      people = titled ? 1 : 0;
+      while (people && people < 3 && take(true, versus_h)) ++people;
+    }
+    const bool split = take(known && *away.split && *home.split, versus_h);
+    // What is left makes the scoreboard larger, then the rows airier.
+    const int hero_most = std::min(ui::mm(34), height_ * 45 / 100);
+    const int hero_h = std::max(hero_least, std::min(hero_least + left * 3 / 4, hero_most));
+    left -= hero_h - hero_least;
+    const int sections = (quarters ? 1 : 0) + (titled || split ? 1 : 0) + (tv || arena ? 1 : 0);
+    const int air = sections ? std::min(left / sections, 3 * gap_) : 0;
+
+    paint_hero(d, hero_h, started);
+    int y = hero_h + gap_;
+
+    const int name_w = ui::text_width("UTAH", Font::BODY) + 2 * gap_;
+    const int cell_w = std::min((width_ - name_w) / (periods + 1), ui::mm(14));
+    const int table_x = std::max(0, (width_ - name_w - cell_w * (periods + 1)) / 2);
+    if (quarters) y += air;
+    for (int r = 0; r < 3; ++r)
+      for (int i = 0; i < COLUMNS; ++i) {
+        const bool total = i == periods + 1;
+        std::string text;
+        if (quarters && i <= periods + 1) {
+          const Side &s = r == 1 ? away : home;
+          if (!i) text = r ? (r == 1 ? g.away : g.home) : "";
+          else if (total) text = r ? s.score : plugin_->text("total");
+          else if (!r) text = i <= 4 ? std::to_string(i) : plugin_->text("overtime");
+          else if (i <= s.periods) text = std::to_string(s.lines[i - 1]);
+        }
+        set(cells_[r][i], text, r && (!i || total) ? theme::INK : theme::MUTED, i ? table_x + name_w + (i - 1) * cell_w : table_x,
+            y + r * body_h_, i ? cell_w : name_w, body_h_);
+      }
+    if (quarters) y += 3 * body_h_ + 2 * gap_;
+
+    if (titled || split) y += air;
+    set(head_, titled ? plugin_->text(started ? "tonight" : "season") : "", theme::MUTED, 0, y, width_, body_h_);
+    if (titled) y += body_h_ + gap_;
+    static constexpr const char *WHAT[] = {"points", "rebounds", "assists", "split"};
+    int label_w = 0;
+    for (const char *w : WHAT) label_w = std::max(label_w, ui::text_width(plugin_->text(w), Font::BODY) + 3 * gap_);
+    const int value_w = ui::text_width("20-20", Font::TITLE) + gap_;
+    const int side_w = (width_ - label_w - 2 * value_w) / 2;
+    for (int i = 0; i < 4; ++i) {
+      const bool on = i < 3 ? i < people : split;
+      const int ty = y + (title_h_ - body_h_) / 2;
+      auto &r = versus_[i];
+      set(r[0], on && i < 3 ? away.best[i] : "", theme::INK, 0, ty, side_w, body_h_);
+      set(r[1], on ? (i < 3 ? away.value[i] : away.split) : "", theme::INK, side_w, y, value_w, title_h_);
+      set(r[2], on ? plugin_->text(WHAT[i]) : "", theme::MUTED, side_w + value_w, ty, label_w, body_h_);
+      set(r[3], on ? (i < 3 ? home.value[i] : home.split) : "", theme::INK, side_w + value_w + label_w, y, value_w, title_h_);
+      set(r[4], on && i < 3 ? home.best[i] : "", theme::INK, width_ - side_w, ty, side_w, body_h_);
+      if (on) y += versus_h;
+    }
+
+    const bool any = tv || arena;
+    if (any) y += air;
+    lv_obj_set_size(line_[1], any ? width_ : 0, std::max(1, ui::px(1)));
+    lv_obj_set_pos(line_[1], 0, any ? y : 0);
+    if (any) y += gap_;
+    std::string place = d.arena;
+    if (*d.city) place += std::string(", ") + d.city;
+    const char *word[] = {"tv", "arena"};
+    const std::string value[] = {g.tv, place};
+    const bool shown[] = {tv, arena};
+    for (int i = 0; i < 2; ++i) {
+      const int w = ui::text_width(plugin_->text(word[i]), Font::BODY) + 2 * gap_;
+      set(info_[i][0], shown[i] ? plugin_->text(word[i]) : "", theme::MUTED, 0, y, w, body_h_);
+      set(info_[i][1], shown[i] ? fit(value[i], width_ - w) : "", theme::INK, w, y, width_ - w, body_h_);
+      if (shown[i]) y += row_h;
+    }
+  }
+
+ private:
+  static constexpr int COLUMNS = 9;   // a team, up to seven quarters with overtime, and the total
+
+  // As many of the parts between commas as fit.
+  static std::string fit(std::string text, int room) {
+    while (ui::text_width(text, Font::BODY) + ui::px(4) > room) {
+      const size_t comma = text.rfind(", ");
+      if (comma == std::string::npos) break;
+      text.resize(comma);
+    }
+    return text;
+  }
+
+  static void set(lv_obj_t *l, const std::string &text, theme::Role role, int x, int y, int w, int h) {
+    ui::set_text(l, text);
+    if (text.empty()) return lv_obj_set_pos(l, 0, 0), lv_obj_set_size(l, 0, 0);
+    ui::set_color(l, role);
+    lv_obj_set_size(l, std::max(0, w), h);
+    lv_obj_set_pos(l, x, y);
+  }
+
+  void paint_hero(const Details &d, int h, bool started) {
+    const Game &g = d.game;
+    const int col = width_ * 28 / 100, mid = width_ - 2 * col;
+    const char *team[] = {g.away, g.home};
+    const int side = std::min({h - body_h_ - gap_ / 2, col, ui::mm(26)});
+    for (int i = 0; i < 2; ++i) {
+      const int x = i ? width_ - col : 0;
+      const int bh = title_h_ + gap_, bw = std::min(col, ui::text_width("UTAH", Font::TITLE) + 3 * gap_);
+      const int mark = pictures_ ? side : bh, y = std::max(0, (h - mark - body_h_ - gap_ / 2) / 2);
+      lv_obj_set_size(badge_[i], bw, bh);
+      lv_obj_set_pos(badge_[i], x + (col - bw) / 2, y + (mark - bh) / 2);
+      lv_obj_set_style_bg_color(badge_[i], ui::color(theme::TRACK), 0);
+      ui::set_text(letters_[i], team[i]);
+      ui::set_color(letters_[i], theme::INK);
+      lv_obj_center(letters_[i]);
+      if (logo_[i]) {
+        lv_obj_set_size(logo_[i], side, side);
+        lv_obj_set_pos(logo_[i], x + (col - side) / 2, y);
+        ui::set_picture(logo_[i], logo(team[i]), tessera::Fit::CONTAIN);
+      }
+      set(record_[i], d.side[i].record, theme::MUTED, x, y + mark + gap_ / 2, col, body_h_);
+    }
+    lv_obj_set_size(line_[0], width_, std::max(1, ui::px(1)));
+    lv_obj_set_pos(line_[0], 0, h + gap_ / 2);
+    for (auto *l : line_) lv_obj_set_style_bg_color(l, ui::color(theme::LINE), 0);
+
+    // The day or how far it is, the number, and under it what the game is for or why nothing more shows.
+    std::string top;
+    if (d.over) top = plugin_->text("final");
+    else if (g.live && g.half) top = plugin_->text("half");
+    else if (g.live) top = !g.quarter ? std::string(plugin_->text("live"))
+                         : (g.quarter > 4 ? std::string(plugin_->text("overtime")) : tessera::format(plugin_->text("quarter"), g.quarter)) + " " + g.clock;
+    else {
+      const int32_t days = tessera::days_from_today(g.at);
+      top = days <= 0 ? plugin_->text("today") : days == 1 ? tessera::days_text(1) : tessera::date_text(g.at);
+    }
+    const std::string number = started ? std::string(g.away_score) + " - " + g.home_score : tessera::clock_text(g.at);
+    const bool all = d.heard[0] && d.heard[1];
+    std::string sub = all ? d.note : plugin_->text(d.failed ? "no_details" : "loading");
+    if (ui::text_width(sub, Font::BODY) > mid) sub = all ? "" : "...";
+    Font face = Font::TITLE;
+    for (Font f : {Font::DIGITS, Font::VALUE, Font::HEADLINE, Font::TITLE}) {
+      face = f;
+      if (ui::covers(number, f) && ui::text_width(number, f) <= mid && ui::line_height(f) <= h - 2 * body_h_) break;
+    }
+    const int lh = ui::line_height(face), y = std::max(0, (h - lh - 2 * body_h_) / 2);
+    set(top_, top, theme::MUTED, col, y, mid, body_h_);
+    ui::set_tone(top_, g.live ? tessera::Tone::ALERT : tessera::Tone::NORMAL, theme::MUTED);
+    ui::set_font(number_, face);
+    set(number_, number, theme::INK, col, y + body_h_, mid, lh);
+    set(sub_, sub, theme::MUTED, col, y + body_h_ + lh, mid, body_h_);
+  }
+
+  NbaGames *plugin_;
+  int width_ = 0, height_ = 0, title_h_ = 0, body_h_ = 0, gap_ = 0;
+  bool pictures_ = false;
+  lv_obj_t *badge_[2]{}, *letters_[2]{}, *logo_[2]{}, *record_[2]{}, *line_[2]{};
+  lv_obj_t *number_{}, *top_{}, *sub_{}, *head_{};
+  lv_obj_t *cells_[3][COLUMNS]{}, *versus_[4][5]{}, *info_[2][2]{};
+};
+
+void NbaGames::open(const Game &game, int tile) {
+  if (strcmp(details_.game.id, game.id)) details_ = Details();   // the same game again starts with what is known
+  details_.game = game;
+  details_.asked_at = 0;
+  details_.asked[0] = details_.asked[1] = 0;
+  tessera::open_card(plugin_id(), "game", "", tile, std::string(team_name(game.away)) + " @ " + team_name(game.home));
+}
+
+void NbaGames::want_details(uint32_t now) {
+  Details &d = details_;
+  if (!now || !*d.game.id) return;
+  const bool complete = d.heard[0] && d.heard[1] && !d.failed;
+  const bool playing = !d.over && (d.game.live || d.game.at <= now);
+  if (d.asked_at && (now < d.asked_at + MINUTE || (complete && !playing))) {
+    if ((d.asked[0] || d.asked[1]) && now >= d.asked_at + PATIENCE) d.asked[0] = d.asked[1] = 0, d.failed = true;
+    return;
+  }
+  d.failed = false;
+  static constexpr const char *ASK[] = {"fetch:game", "fetch:teams"};
+  for (int i = 0; i < 2; ++i) {
+    JsonDocument request;
+    request["ask"] = ASK[i];
+    request["data"]["game"] = d.game.id;
+    d.asked[i] = tessera::send(this, request.as<JsonObjectConst>());
+    if (!d.asked[i]) d.failed = true;
+  }
+  d.asked_at = now;
+}
+
+bool NbaGames::hear_details(uint32_t re, JsonObjectConst message) {
+  Details &d = details_;
+  const int which = re == d.asked[0] ? 0 : re == d.asked[1] ? 1 : -1;
+  if (which < 0) return false;
+  d.asked[which] = 0;
+  JsonObjectConst result = message["result"];
+  if (!(message["ok"] | false)) {
+    d.failed = true;
+  } else if (!which) {
+    d.heard[0] = true;
+    const char *state = result["state"] | "pre";
+    d.game.live = !strcmp(state, "in");
+    d.over = !strcmp(state, "post");
+    d.game.quarter = result["q"] | 0;
+    keep(d.game.clock, result["c"]);
+    d.game.half = d.game.live && d.game.quarter == 2 && !strcmp(d.game.clock, "0.0");
+    keep(d.arena, result["arena"]), keep(d.city, result["city"]), keep(d.note, result["note"]);
+    for (const char *key : {"t", "u", "v", "w", "x", "y"}) add_channel(d.game, result[key] | "");
+  } else {
+    d.heard[1] = true;
+    for (JsonObjectConst item : result["items"].as<JsonArrayConst>()) {
+      const bool home = !strcmp(item["side"] | "", "home");
+      Side s;
+      keep(s.score, item["score"]), keep(s.record, item["all"]), keep(s.split, item[home ? "home" : "road"]);
+      static constexpr const char *WHO[] = {"pn", "rn", "an"}, *HOW[] = {"pv", "rv", "av"};
+      for (int i = 0; i < 3; ++i) keep(s.best[i], item[WHO[i]]), keep(s.value[i], item[HOW[i]]);
+      for (JsonVariantConst v : item["lines"].as<JsonArrayConst>())
+        if (s.periods < 7) s.lines[s.periods++] = v | 0;
+      d.side[home] = s;
+      if (home) keep(d.game.home_score, item["score"]);
+      else keep(d.game.away_score, item["score"]);
+    }
+  }
+  if (card_) card_->paint();
+  return true;
+}
+
 void NbaGames::setup() {
   add_tile("games", [this]() { return new GamesTile(this); });
+  add_card("game", [this]() { return new GameCard(this); });
 }
 
 }  // namespace esphome::nba_games
