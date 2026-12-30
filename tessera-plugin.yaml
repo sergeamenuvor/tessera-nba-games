@@ -1,6 +1,6 @@
 # The plugin's manifest: what it may do and what the app shows. Names and labels are keys into translations/.
 id: nba_games
-version: 0.2.0
+version: 0.3.0
 api: "0.27"
 icon: run
 maintainer: sergeamenuvor
@@ -77,15 +77,16 @@ fetch:
         at: { path: date, as: epoch, tz: UTC }
         side: "competitors[0].homeAway"
         a: "competitors[0].abbreviation"
-        an: "competitors[0].name"
         as: "competitors[0].score"
         b: "competitors[1].abbreviation"
-        bn: "competitors[1].name"
         bs: "competitors[1].score"
         state: status
         q: { path: period, as: number }
         c: fullStatus.displayClock
-        k: fullStatus.type.name
+        # The channels in the US, the national one first.
+        t: "broadcasts[0].shortName"
+        u: "broadcasts[1].shortName"
+        v: "broadcasts[2].shortName"
       skip: { state: [post] }
       sort: at
       limit: 16

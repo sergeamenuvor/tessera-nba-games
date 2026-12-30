@@ -10,6 +10,8 @@ The upcoming NBA games on your Tessera screen, at your own local time. A game th
 - Under **Teams** in the inspector, pick up to eight teams to see only their games. Leave it empty for every game.
 
 No account and no key.
+- Each game says on which channels it is in the US, the national one first (NBC, ABC, ESPN, NBA TV, Prime Video), then local
+  ones and League Pass, as many as fit. A game far ahead may not have a channel yet.
 
 ## Set up
 

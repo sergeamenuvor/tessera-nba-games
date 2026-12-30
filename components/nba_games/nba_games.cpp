@@ -22,6 +22,21 @@ static uint32_t us_day(uint32_t epoch) { return (epoch - US_NIGHT) / DAY; }
 
 template<size_t N> static void keep(char (&out)[N], JsonVariantConst value) { snprintf(out, N, "%s", value | ""); }
 
+// The teams' names as people say them. They are not in the answer the app sends: a full night would not fit in one
+// message beside the channels.
+static const char *team_name(const char *team) {
+  static constexpr const char *NAMES[][2] = {
+      {"ATL", "Hawks"}, {"BOS", "Celtics"}, {"BKN", "Nets"}, {"CHA", "Hornets"}, {"CHI", "Bulls"}, {"CLE", "Cavaliers"},
+      {"DAL", "Mavericks"}, {"DEN", "Nuggets"}, {"DET", "Pistons"}, {"GS", "Warriors"}, {"HOU", "Rockets"},
+      {"IND", "Pacers"}, {"LAC", "Clippers"}, {"LAL", "Lakers"}, {"MEM", "Grizzlies"}, {"MIA", "Heat"}, {"MIL", "Bucks"},
+      {"MIN", "Timberwolves"}, {"NO", "Pelicans"}, {"NY", "Knicks"}, {"OKC", "Thunder"}, {"ORL", "Magic"},
+      {"PHI", "76ers"}, {"PHX", "Suns"}, {"POR", "Trail Blazers"}, {"SAC", "Kings"}, {"SA", "Spurs"}, {"TOR", "Raptors"},
+      {"UTAH", "Jazz"}, {"WSH", "Wizards"}};
+  for (const auto &n : NAMES)
+    if (!strcmp(n[0], team)) return n[1];
+  return team;
+}
+
 // ---- The schedule ----
 
 void NbaGames::want(int count, uint32_t now) {
@@ -80,15 +95,21 @@ void NbaGames::on_message(JsonObjectConst message) {
         if (!g.at || us_day(g.at) != n.day) continue;
         const bool a_home = !strcmp(item["side"] | "home", "home");
         const char *h = a_home ? "a" : "b", *w = a_home ? "b" : "a";
-        const char *hn = a_home ? "an" : "bn", *wn = a_home ? "bn" : "an";
         const char *hs = a_home ? "as" : "bs", *ws = a_home ? "bs" : "as";
         keep(g.home, item[h]), keep(g.away, item[w]);
-        keep(g.home_name, item[hn]), keep(g.away_name, item[wn]);
         keep(g.home_score, item[hs]), keep(g.away_score, item[ws]);
         keep(g.clock, item["c"]);
         g.quarter = item["q"] | 0;
         g.live = !strcmp(item["state"] | "", "in");
-        g.half = !strcmp(item["k"] | "", "STATUS_HALFTIME");
+        g.half = g.quarter == 2 && !strcmp(g.clock, "0.0");
+        for (const char *key : {"t", "u", "v"}) {
+          const char *channel = item[key] | "";
+          if (!*channel || !strcmp(channel, "ERADM") || strstr(channel, "Radio")) continue;   // ESPN's radio
+          if (!strcmp(channel, "NBA League Pass")) channel += 4;
+          const size_t used = strlen(g.tv);
+          if (used + strlen(channel) + 3 > sizeof g.tv) break;
+          snprintf(g.tv + used, sizeof g.tv - used, "%s%s", used ? ", " : "", channel);
+        }
         n.games.push_back(g);
       }
     }
@@ -130,7 +151,7 @@ class GamesTile : public tessera::Tile {
     hero_w_ = width_;
     hero_h_ = height_;
     int list_x = 0, list_y = 0, list_h = 0;
-    const int row = title_h_ + body_h_ + gap_;
+    const int row = title_h_ + (small_ ? 2 : 1) * body_h_ + gap_;
     if (c.columns >= 3 && c.rows >= 2 && width_ * 10 >= height_ * 14) {
       hero_w_ = width_ * 42 / 100;
       list_x = hero_w_ + 4 * gap_;
@@ -156,6 +177,7 @@ class GamesTile : public tessera::Tile {
       lv_obj_set_style_radius(dot_[i], ui::px(2), 0);
     }
     top_ = label(c.parent, Font::BODY, theme::MUTED, LV_TEXT_ALIGN_CENTER);
+    tv_ = label(c.parent, Font::BODY, theme::MUTED, LV_TEXT_ALIGN_CENTER);
     note_ = ui::text(c.parent, Font::BODY, theme::MUTED);
     lv_obj_set_style_text_align(note_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_size(note_, width_, std::min(height_, 2 * body_h_));
@@ -191,6 +213,7 @@ class GamesTile : public tessera::Tile {
       }
       r.teams = label(c.parent, r.full ? Font::TITLE : Font::BODY, theme::INK, LV_TEXT_ALIGN_LEFT);
       r.time = label(c.parent, r.full ? Font::TITLE : Font::BODY, theme::INK, LV_TEXT_ALIGN_RIGHT);
+      if (small_) r.tv = label(c.parent, Font::BODY, theme::MUTED, LV_TEXT_ALIGN_CENTER);
       r.day = label(c.parent, Font::BODY, theme::MUTED, r.full ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT);
       rows_.push_back(r);
     }
@@ -225,10 +248,12 @@ class GamesTile : public tessera::Tile {
 
   void on_theme() override {
     ui::set_color(note_, theme::MUTED);
+    ui::set_color(tv_, theme::MUTED);
     for (auto &m : hero_) recolor(m);
     for (auto &n : name_) ui::set_color(n, theme::INK);
     for (auto &r : rows_) {
       ui::set_color(r.time, theme::INK);
+      if (r.tv) ui::set_color(r.tv, theme::MUTED);
       lv_obj_set_style_bg_color(r.line, ui::color(theme::LINE), 0);
       if (r.full) recolor(r.mark[0]), recolor(r.mark[1]);
       ui::set_color(r.day, theme::MUTED);
@@ -259,7 +284,7 @@ class GamesTile : public tessera::Tile {
     bool on = false, shown = false;
   };
   struct Row {
-    lv_obj_t *line{}, *teams{}, *time{}, *day{};
+    lv_obj_t *line{}, *teams{}, *time{}, *day{}, *tv{};
     Mark mark[2];
     int x = 0, y = 0, h = 0;
     bool full = false;
@@ -318,6 +343,21 @@ class GamesTile : public tessera::Tile {
     return days <= 0 ? plugin_->text("today") : days == 1 ? tessera::days_text(1) : tessera::date_text(g.at);
   }
 
+  // As many of its channels as `room` pixels hold, the national one first; "" when not even that one fits.
+  static std::string channels(const Game &g, int room) {
+    std::string tv = g.tv;
+    while (!tv.empty() && ui::text_width(tv, Font::BODY) + ui::px(4) > room) {
+      const size_t comma = tv.rfind(", ");
+      tv.resize(comma == std::string::npos ? 0 : comma);
+    }
+    return tv;
+  }
+  // The day with the channels behind it, on one line.
+  static std::string with_channels(const std::string &when, const Game &g, int room) {
+    const std::string tv = channels(g, room - ui::text_width(when + " \u00b7 ", Font::BODY));
+    return tv.empty() ? when : when + " \u00b7 " + tv;
+  }
+
   // How far a live game is: "Q3 8:45", "Half", "OT 2:10".
   std::string progress(const Game &g) const {
     if (g.half) return plugin_->text("half");
@@ -364,6 +404,7 @@ class GamesTile : public tessera::Tile {
         put(dot_[i], 0, 0, 0, 0);
       }
       ui::set_text(top_, "");
+      ui::set_text(tv_, "");
       return;
     }
     std::string a = g->away_score, b = g->home_score, when = g->live ? progress(*g) : day(*g);
@@ -378,14 +419,14 @@ class GamesTile : public tessera::Tile {
     }
     ui::set_text(top_, when);
     ui::set_tone(top_, g->live ? tessera::Tone::ALERT : tessera::Tone::NORMAL, theme::MUTED);
-    const char *team[] = {g->away, g->home}, *name[] = {g->away_name, g->home_name};
+    const char *team[] = {g->away, g->home}, *name[] = {team_name(g->away), team_name(g->home)};
 
     if (small_) {
       // One column: the logos at the sides, the number under them, the day at the foot.
       int num_h = title_h_;
       const int need = pictures_ ? hero_h_ * 40 / 100 : title_h_;   // what the logos keep
       for (Font f : {Font::VALUE, Font::HEADLINE})
-        if (hero_h_ - body_h_ - ui::line_height(f) >= need) {
+        if (hero_h_ - body_h_ - ui::line_height(f) + ui::px(4) >= need) {
           num_h = ui::line_height(f);
           break;
         }
@@ -400,6 +441,8 @@ class GamesTile : public tessera::Tile {
       ui::set_text(name_[1], "");
       paint_numbers(a, b, g->live, 0, y + side, width_, num_h);
       put(top_, 0, y + side + num_h, width_, body_h_);
+      ui::set_text(top_, with_channels(when, *g, width_));
+      ui::set_text(tv_, "");
       return;
     }
     // Wide: a column per team at the sides, the number in the middle with the day over it.
@@ -423,8 +466,14 @@ class GamesTile : public tessera::Tile {
       }
     }
     const int mid = hero_w_ - 2 * col, digits = ui::line_height(Font::DIGITS);
-    const int num_h = std::min(digits, hero_h_ - body_h_), all = body_h_ + num_h, top = std::max(0, (hero_h_ - all) / 2);
+    // The channels under the number, or behind the day where the tile is too low for a line of their own.
+    const bool own = *g->tv && hero_h_ >= 2 * body_h_ + ui::line_height(Font::VALUE);
+    const int num_h = std::min(digits, hero_h_ - (own ? 2 : 1) * body_h_), all = (own ? 2 : 1) * body_h_ + num_h;
+    const int top = std::max(0, (hero_h_ - all) / 2);
     put(top_, col, top, mid, body_h_);
+    if (!own) ui::set_text(top_, with_channels(when, *g, mid));
+    ui::set_text(tv_, own ? channels(*g, mid) : std::string());
+    put(tv_, col, own ? top + body_h_ + num_h : top, mid, body_h_);
     paint_numbers(a, b, g->live, col, top + body_h_, mid, num_h);
   }
 
@@ -435,6 +484,7 @@ class GamesTile : public tessera::Tile {
       ui::set_text(r.teams, "");
       ui::set_text(r.time, "");
       ui::set_text(r.day, "");
+      if (r.tv) ui::set_text(r.tv, "");
       return;
     }
     const Font face = r.full ? Font::TITLE : Font::BODY;
@@ -442,16 +492,21 @@ class GamesTile : public tessera::Tile {
     const std::string time = g->live ? std::string(g->away_score) + " - " + g->home_score : tessera::clock_text(g->at);
     const std::string when = g->live ? progress(*g) : day(*g);
     const std::string brief = std::string(g->away) + " @ " + g->home;
-    const std::string names = std::string(g->away_name) + " @ " + g->home_name;
+    const std::string names = std::string(team_name(g->away)) + " @ " + team_name(g->home);
     ui::set_text(r.time, time);
     ui::set_text(r.day, when);
     ui::set_tone(r.day, g->live ? tessera::Tone::ALERT : tessera::Tone::NORMAL, theme::MUTED);
     const int time_w = ui::text_width(time, face) + 2;
     if (!r.full) {
       // One line: who, and at the right the day and the time.
-      const int y = r.y + (r.h - lh) / 2, day_w = ui::text_width(when, Font::BODY) + 2;
+      const int y = r.y + (r.h - lh) / 2;
       const int slot = std::max(time_w, ui::text_width("00:00", face) + 2);
-      const int room = list_w_ - slot - day_w - 3 * gap_;
+      const int free = list_w_ - slot - 5 * gap_;
+      // The channel stands before the day, so the days stay under each other.
+      const std::string tv = channels(*g, free - ui::text_width(brief + when + " \u00b7 ", Font::BODY));
+      const std::string right = tv.empty() ? when : tv + " \u00b7 " + when;
+      const int day_w = ui::text_width(right, Font::BODY) + 2, room = list_w_ - slot - day_w - 3 * gap_;
+      ui::set_text(r.day, right);
       put(r.time, r.x + list_w_ - slot, y, slot, lh);
       put(r.day, r.x + list_w_ - slot - 2 * gap_ - day_w, y, day_w, lh);
       ui::set_text(r.teams, ui::text_width(names, face) <= room ? names : brief);
@@ -460,11 +515,15 @@ class GamesTile : public tessera::Tile {
     }
     if (small_) {
       // Narrow: logo, time, logo.
-      const int side = std::min(r.h - 2 * gap_, list_w_ * 26 / 100), y = r.y + (r.h - side) / 2;
+      const int side = std::min(r.h - 2 * gap_, list_w_ * 23 / 100), y = r.y + (r.h - side) / 2;
       const int w = pictures_ ? side : std::max(side, ui::text_width("UTAH", Font::BODY) + gap_);
       show(r.mark[0], g->away, r.x, y, w, side);
       show(r.mark[1], g->home, r.x + list_w_ - w, y, w, side);
-      const int ty = r.y + (r.h - lh - body_h_) / 2, room = list_w_ - 2 * w - gap_;
+      const int room = list_w_ - 2 * w - gap_;
+      const std::string tv = channels(*g, room);
+      const int ty = r.y + (r.h - lh - (tv.empty() ? 1 : 2) * body_h_) / 2;
+      ui::set_text(r.tv, tv);
+      put(r.tv, r.x + w + gap_ / 2, ty + lh + body_h_, room, body_h_);
       ui::set_text(r.teams, "");
       put(r.time, r.x + w + (room + gap_ - time_w) / 2, ty, time_w, lh);
       const int day_w = std::min(room, ui::text_width(when, Font::BODY) + 2);
@@ -478,9 +537,10 @@ class GamesTile : public tessera::Tile {
     show(r.mark[1], g->home, r.x + w + gap_ / 2, y, w, side);
     const int x = r.x + 2 * w + gap_ / 2 + 2 * gap_, room = r.x + list_w_ - time_w - gap_ - x;
     const int ty = r.y + (r.h - lh - body_h_) / 2;
-    const std::string shorter = pictures_ ? brief : std::string(g->home_name);
+    const std::string shorter = pictures_ ? brief : std::string(team_name(g->home));
     ui::set_text(r.teams, ui::text_width(names, face) <= room ? names : shorter);
     put(r.teams, x, ty, room, lh);
+    ui::set_text(r.day, with_channels(when, *g, room));
     put(r.day, x, ty + lh, room, body_h_);
     put(r.time, r.x + list_w_ - time_w, r.y + (r.h - lh) / 2, time_w, lh);
   }
@@ -490,7 +550,7 @@ class GamesTile : public tessera::Tile {
   bool pictures_ = false, small_ = false;
   char teams_[8][6]{};
   Mark hero_[2];
-  lv_obj_t *name_[2]{}, *number_[2]{}, *dot_[2]{}, *top_{}, *note_{};
+  lv_obj_t *name_[2]{}, *number_[2]{}, *dot_[2]{}, *top_{}, *tv_{}, *note_{};
   tessera::List<Row> rows_;
   tessera::List<Game> next_;
 };

@@ -8,9 +8,9 @@ namespace esphome::nba_games {
 struct Game {
   uint32_t at = 0;                          // tip-off, seconds since 1970
   char home[6]{}, away[6]{};                // LAL
-  char home_name[16]{}, away_name[16]{};    // Lakers
   char home_score[5]{}, away_score[5]{};
   char clock[8]{};                          // what is left of the quarter, 8:45
+  char tv[64]{};                            // the channels in the US, "NBC, Spectrum Sports Net"
   uint8_t quarter = 0;
   bool live = false, half = false;
 };
