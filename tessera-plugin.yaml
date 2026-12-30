@@ -1,0 +1,91 @@
+# The plugin's manifest: what it may do and what the app shows. Names and labels are keys into translations/.
+id: nba_games
+version: 0.2.0
+api: "0.27"
+icon: run
+maintainer: sergeamenuvor
+license: MIT
+stage: beta
+topics: [sports]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 12
+
+permissions:
+  network: [site.api.espn.com, a.espncdn.com]
+attributes: [cloud, ai-developed]
+privacy: https://privacy.thewaltdisneycompany.com/en/
+
+tiles:
+  - id: games
+    name: tile_name
+    icon: run
+    sizes: { min: 1x1, max: 4x4, full: true }
+    memory: 7000
+    pictures: 8
+    example: tile_example
+    options:
+      - id: teams
+        kind: choice
+        multiple: 8
+        label: teams
+        hint: teams_hint
+        choices:
+          - { value: ATL, label: team_atl }
+          - { value: BOS, label: team_bos }
+          - { value: BKN, label: team_bkn }
+          - { value: CHA, label: team_cha }
+          - { value: CHI, label: team_chi }
+          - { value: CLE, label: team_cle }
+          - { value: DAL, label: team_dal }
+          - { value: DEN, label: team_den }
+          - { value: DET, label: team_det }
+          - { value: GS, label: team_gs }
+          - { value: HOU, label: team_hou }
+          - { value: IND, label: team_ind }
+          - { value: LAC, label: team_lac }
+          - { value: LAL, label: team_lal }
+          - { value: MEM, label: team_mem }
+          - { value: MIA, label: team_mia }
+          - { value: MIL, label: team_mil }
+          - { value: MIN, label: team_min }
+          - { value: "NO", label: team_no }
+          - { value: NY, label: team_ny }
+          - { value: OKC, label: team_okc }
+          - { value: ORL, label: team_orl }
+          - { value: PHI, label: team_phi }
+          - { value: PHX, label: team_phx }
+          - { value: POR, label: team_por }
+          - { value: SAC, label: team_sac }
+          - { value: SA, label: team_sa }
+          - { value: TOR, label: team_tor }
+          - { value: UTAH, label: team_utah }
+          - { value: WSH, label: team_wsh }
+
+fetch:
+  # One night of games, by its date in the US. The screen asks, because only it knows how many days its tile has room
+  # for. region=gb leaves out the betting odds and pbpOnly the player lists: without both, a busy night is far over the
+  # 64 KB an answer may be.
+  - id: day
+    asked: [day]
+    url: https://site.api.espn.com/apis/fantasy/v2/games/fba/games?region=gb&lang=en&pbpOnly=true&dates={day}
+    every: 60s
+    map:
+      items: "$.events[*]"
+      fields:
+        at: { path: date, as: epoch, tz: UTC }
+        side: "competitors[0].homeAway"
+        a: "competitors[0].abbreviation"
+        an: "competitors[0].name"
+        as: "competitors[0].score"
+        b: "competitors[1].abbreviation"
+        bn: "competitors[1].name"
+        bs: "competitors[1].score"
+        state: status
+        q: { path: period, as: number }
+        c: fullStatus.displayClock
+        k: fullStatus.type.name
+      skip: { state: [post] }
+      sort: at
+      limit: 16

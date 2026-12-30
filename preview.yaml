@@ -1,0 +1,54 @@
+# What tools/preview.py shows (invented games in the shape of the real answer).
+tiles:
+  - tile: games
+    name: Tonight
+  - tile: games
+    name: One team
+    options: { teams: [{ value: MIL, label: Milwaukee Bucks }] }
+    sizes: [1x1, 2x1]
+
+answers:
+  day:
+    events:
+      - {"date": "{now-90m}", "status": "in", "period": 3, "fullStatus": {"displayClock": "8:45", "type": {"name": "STATUS_IN_PROGRESS"}}, "competitors": [{"homeAway": "home", "abbreviation": "LAL", "name": "Lakers", "score": "70"}, {"homeAway": "away", "abbreviation": "HOU", "name": "Rockets", "score": "54"}]}
+      - {"date": "{now-60m}", "status": "in", "period": 2, "fullStatus": {"displayClock": "0.0", "type": {"name": "STATUS_HALFTIME"}}, "competitors": [{"homeAway": "home", "abbreviation": "MIN", "name": "Timberwolves", "score": "61"}, {"homeAway": "away", "abbreviation": "POR", "name": "Trail Blazers", "score": "58"}]}
+      - {"date": "{now+2h}", "status": "pre", "period": 0, "fullStatus": {"displayClock": "0.0", "type": {"name": "STATUS_SCHEDULED"}}, "competitors": [{"homeAway": "home", "abbreviation": "OKC", "name": "Thunder", "score": ""}, {"homeAway": "away", "abbreviation": "MIL", "name": "Bucks", "score": ""}]}
+      - {"date": "{now+3h}", "status": "pre", "period": 0, "fullStatus": {"displayClock": "0.0", "type": {"name": "STATUS_SCHEDULED"}}, "competitors": [{"homeAway": "home", "abbreviation": "DAL", "name": "Mavericks", "score": ""}, {"homeAway": "away", "abbreviation": "MIA", "name": "Heat", "score": ""}]}
+      - {"date": "{now+4h}", "status": "pre", "period": 0, "fullStatus": {"displayClock": "0.0", "type": {"name": "STATUS_SCHEDULED"}}, "competitors": [{"homeAway": "home", "abbreviation": "SAC", "name": "Kings", "score": ""}, {"homeAway": "away", "abbreviation": "PHI", "name": "76ers", "score": ""}]}
+      - {"date": "{now+1d}", "status": "pre", "period": 0, "fullStatus": {"displayClock": "0.0", "type": {"name": "STATUS_SCHEDULED"}}, "competitors": [{"homeAway": "home", "abbreviation": "DET", "name": "Pistons", "score": ""}, {"homeAway": "away", "abbreviation": "NO", "name": "Pelicans", "score": ""}]}
+      - {"date": "{now+25h}", "status": "pre", "period": 0, "fullStatus": {"displayClock": "0.0", "type": {"name": "STATUS_SCHEDULED"}}, "competitors": [{"homeAway": "home", "abbreviation": "TOR", "name": "Raptors", "score": ""}, {"homeAway": "away", "abbreviation": "WSH", "name": "Wizards", "score": ""}]}
+      - {"date": "{now+26h}", "status": "pre", "period": 0, "fullStatus": {"displayClock": "0.0", "type": {"name": "STATUS_SCHEDULED"}}, "competitors": [{"homeAway": "home", "abbreviation": "GS", "name": "Warriors", "score": ""}, {"homeAway": "away", "abbreviation": "HOU", "name": "Rockets", "score": ""}]}
+
+time_zone: Europe/Berlin
+
+pictures:   # drawn sample badges, not the real logos
+  "https://a.espncdn.com/i/teamlogos/nba/500/lal.png": preview/lal.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/lal.png": preview/lal.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/hou.png": preview/hou.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/hou.png": preview/hou.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/min.png": preview/min.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png": preview/min.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/por.png": preview/por.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/por.png": preview/por.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/okc.png": preview/okc.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/okc.png": preview/okc.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/mil.png": preview/mil.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/mil.png": preview/mil.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/dal.png": preview/dal.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/dal.png": preview/dal.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/mia.png": preview/mia.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/mia.png": preview/mia.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/sac.png": preview/sac.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/sac.png": preview/sac.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/phi.png": preview/phi.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/phi.png": preview/phi.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/det.png": preview/det.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/det.png": preview/det.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/no.png": preview/no.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/no.png": preview/no.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/tor.png": preview/tor.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/tor.png": preview/tor.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/wsh.png": preview/wsh.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/wsh.png": preview/wsh.png
+  "https://a.espncdn.com/i/teamlogos/nba/500/gs.png": preview/gs.png
+  "https://a.espncdn.com/i/teamlogos/nba/500-dark/gs.png": preview/gs.png

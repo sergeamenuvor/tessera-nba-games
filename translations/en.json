@@ -1,0 +1,53 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "screen": {
+    "today": "Today",
+    "none": "No games this week",
+    "waiting": "Getting the schedule",
+    "failed": "No schedule right now",
+    "half": "Half",
+    "quarter": "Q{n}",
+    "overtime": "OT",
+    "live": "Live"
+  },
+  "app": {
+    "name": "NBA games",
+    "summary": "The upcoming NBA games in your own time, with the score while they play.",
+    "tile_name": "Upcoming games",
+    "tile_example": "HOU @ LAL 04:30",
+    "teams": "Teams",
+    "teams_hint": "Only the games of these teams. Empty shows every game.",
+    "team_atl": "Atlanta Hawks",
+    "team_bos": "Boston Celtics",
+    "team_bkn": "Brooklyn Nets",
+    "team_cha": "Charlotte Hornets",
+    "team_chi": "Chicago Bulls",
+    "team_cle": "Cleveland Cavaliers",
+    "team_dal": "Dallas Mavericks",
+    "team_den": "Denver Nuggets",
+    "team_det": "Detroit Pistons",
+    "team_gs": "Golden State Warriors",
+    "team_hou": "Houston Rockets",
+    "team_ind": "Indiana Pacers",
+    "team_lac": "LA Clippers",
+    "team_lal": "Los Angeles Lakers",
+    "team_mem": "Memphis Grizzlies",
+    "team_mia": "Miami Heat",
+    "team_mil": "Milwaukee Bucks",
+    "team_min": "Minnesota Timberwolves",
+    "team_no": "New Orleans Pelicans",
+    "team_ny": "New York Knicks",
+    "team_okc": "Oklahoma City Thunder",
+    "team_orl": "Orlando Magic",
+    "team_phi": "Philadelphia 76ers",
+    "team_phx": "Phoenix Suns",
+    "team_por": "Portland Trail Blazers",
+    "team_sac": "Sacramento Kings",
+    "team_sa": "San Antonio Spurs",
+    "team_tor": "Toronto Raptors",
+    "team_utah": "Utah Jazz",
+    "team_wsh": "Washington Wizards"
+  }
+}
